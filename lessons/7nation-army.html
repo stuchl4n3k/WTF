@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>7 Nation Army – Riff Trainer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --red: #e8192c;
+    --dark: #0a0a0a;
+    --mid: #1a1a1a;
+    --dim: #2e2e2e;
+    --text: #f0e6d3;
+    --muted: #7a6a5a;
+    --active: #ff3c4e;
+    --beat: #ff8800;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 20px 40px;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  h1 {
+    font-family: 'Oswald', sans-serif;
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--red);
+    text-shadow: 0 0 40px rgba(232,25,44,0.5), 2px 2px 0 #000;
+    margin-bottom: 4px;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.85rem;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    margin-bottom: 36px;
+  }
+
+  /* FRETBOARD */
+  .fretboard-wrap {
+    width: 100%;
+    max-width: 820px;
+    background: linear-gradient(180deg, #2a1a0a 0%, #1c1008 100%);
+    border: 2px solid #4a3010;
+    border-radius: 8px;
+    padding: 24px 16px 20px;
+    position: relative;
+    box-shadow: 0 0 60px rgba(0,0,0,0.8), inset 0 1px 0 rgba(255,200,100,0.1);
+    margin-bottom: 28px;
+  }
+
+  .string-label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-align: center;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+  }
+
+  .fretboard {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: nowrap;
+  }
+
+  /* Each "note block" */
+  .note-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 52px;
+    flex: 1;
+    max-width: 80px;
+  }
+
+  .note-circle {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 2px solid var(--dim);
+    background: var(--mid);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    transition: background 0.05s, border-color 0.05s, box-shadow 0.05s, transform 0.05s;
+    cursor: default;
+  }
+
+  .note-circle .pitch {
+    font-family: 'Oswald', sans-serif;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #888;
+    line-height: 1;
+    transition: color 0.05s;
+  }
+  .note-circle .fret-num {
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    margin-top: 1px;
+  }
+
+  .note-circle.active {
+    background: var(--active);
+    border-color: #ff8899;
+    box-shadow: 0 0 20px rgba(255,60,78,0.9), 0 0 50px rgba(255,60,78,0.4);
+    transform: scale(1.15);
+  }
+  .note-circle.active .pitch { color: #fff; }
+  .note-circle.active .fret-num { color: rgba(255,255,255,0.8); }
+
+  .note-circle.rest {
+    background: transparent;
+    border-color: transparent;
+  }
+  .note-circle.rest .pitch { color: var(--dim); }
+
+  /* Beat indicator dots */
+  .beat-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--dim);
+    transition: background 0.05s, box-shadow 0.05s;
+  }
+  .beat-dot.on { background: var(--beat); box-shadow: 0 0 8px var(--beat); }
+
+  /* Duration bar */
+  .dur-bar {
+    height: 6px;
+    background: var(--dim);
+    border-radius: 3px;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+  .dur-bar-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--red);
+    border-radius: 3px;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0s;
+  }
+  .note-block.active-block .dur-bar-fill {
+    transform: scaleX(1);
+    transition: transform var(--dur, 0.3s) linear;
+  }
+
+  /* Notation line */
+  .notation {
+    width: 100%;
+    max-width: 820px;
+    margin-bottom: 28px;
+  }
+  .tab-display {
+    background: #111;
+    border: 1px solid #333;
+    border-radius: 6px;
+    padding: 16px 20px;
+    font-size: 0.78rem;
+    line-height: 1.9;
+    color: #aaa;
+    letter-spacing: 0.05em;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .tab-display .hl { color: var(--active); font-weight: bold; }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+
+  .btn {
+    font-family: 'Oswald', sans-serif;
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    border: 2px solid var(--red);
+    background: transparent;
+    color: var(--red);
+    padding: 10px 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { background: var(--red); color: #fff; box-shadow: 0 0 20px rgba(232,25,44,0.4); }
+  .btn.playing { background: var(--red); color: #fff; }
+
+  .tempo-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .tempo-label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+  .tempo-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 160px;
+    height: 4px;
+    background: var(--dim);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--red);
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(232,25,44,0.6);
+  }
+  .bpm-val {
+    font-family: 'Oswald', sans-serif;
+    font-size: 1.1rem;
+    color: var(--text);
+    min-width: 46px;
+    text-align: center;
+  }
+
+  /* Sound toggle */
+  .sound-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    user-select: none;
+  }
+  .sound-toggle input { display: none; }
+  .sound-box {
+    width: 18px; height: 18px;
+    border: 2px solid var(--muted);
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color 0.15s;
+  }
+  .sound-toggle input:checked + .sound-box {
+    border-color: var(--beat);
+    background: var(--beat);
+  }
+  .sound-box::after { content: '✓'; font-size: 0.7rem; color: transparent; }
+  .sound-toggle input:checked + .sound-box::after { color: #fff; }
+
+  /* Loop toggle */
+  .loop-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    user-select: none;
+  }
+  .loop-toggle input { display: none; }
+  .loop-box {
+    width: 18px; height: 18px;
+    border: 2px solid var(--muted);
+    border-radius: 3px;
+    display: flex; align-items: center; justify-content: center;
+    transition: border-color 0.15s;
+  }
+  .loop-toggle input:checked + .loop-box {
+    border-color: var(--red);
+    background: var(--red);
+  }
+  .loop-box::after { content: '✓'; font-size: 0.7rem; color: transparent; }
+  .loop-toggle input:checked + .loop-box::after { color: #fff; }
+
+  /* Timing hint */
+  .timing-hint {
+    max-width: 820px;
+    width: 100%;
+    background: #111;
+    border-left: 3px solid var(--red);
+    padding: 14px 18px;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.78rem;
+    color: #aaa;
+    line-height: 1.7;
+    margin-bottom: 10px;
+  }
+  .timing-hint strong { color: var(--text); }
+
+
+</style>
+</head>
+<body>
+
+<h1>7 Nation Army</h1>
+<div class="subtitle">Guitar Riff Trainer · Visual Rhythm Guide</div>
+
+<div class="fretboard-wrap">
+  <div class="string-label">A string (5th) — starts at fret 7</div>
+  <div class="fretboard" id="fretboard"></div>
+</div>
+
+<div class="controls">
+  <button class="btn" id="playBtn" onclick="togglePlay()">▶ Play</button>
+  <div class="tempo-wrap">
+    <div class="tempo-label">Tempo</div>
+    <div class="tempo-row">
+      <input type="range" id="tempoSlider" min="40" max="130" value="60" oninput="updateTempo(this.value)">
+      <div class="bpm-val" id="bpmDisplay">60 BPM</div>
+    </div>
+  </div>
+  <label class="loop-toggle">
+    <input type="checkbox" id="loopCheck" checked>
+    <div class="loop-box"></div>
+    Loop
+  </label>
+  <label class="sound-toggle">
+    <input type="checkbox" id="soundCheck" checked>
+    <div class="sound-box"></div>
+    🔊 Sound
+  </label>
+</div>
+
+<div class="timing-hint">
+  <strong>How to use:</strong> Hit Play. Watch each red circle light up — that's your cue to pick the string.<br>
+  The bar below each note shows how long to let it ring. <strong>Start at 40–50 BPM</strong>, nail the rhythm, then push up.<br>
+  The original is <strong>~124 BPM</strong> — but most beginners learn it between 60–80 first.
+</div>
+
+<div class="notation">
+  <div class="tab-display" id="tabDisplay">Loading...</div>
+</div>
+
+<script>
+// ── Audio Engine ──────────────────────────────────────────────────
+// Frequencies for A-string frets (A2 = 110 Hz)
+const A2 = 110.0;
+function fretToFreq(fret) {
+  return A2 * Math.pow(2, fret / 12);
+}
+
+// Single persistent AudioContext — never recreated
+let audioCtx = null;
+// Master gain node — keeps the graph alive and prevents GC
+let masterGain = null;
+// Reusable distortion curve
+let distCurve = null;
+
+function makeDistortionCurve(amount) {
+  const samples = 256;
+  const curve = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = ((Math.PI + amount) * x) / (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+// Called once on first user gesture (Play button tap)
+function initAudio() {
+  if (audioCtx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audioCtx = new Ctx();
+
+  // Master gain keeps the node graph alive — iOS needs this
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 1.0;
+  masterGain.connect(audioCtx.destination);
+
+  distCurve = makeDistortionCurve(60);
+
+  // iOS: play a silent buffer immediately to unlock audio
+  const silentBuf = audioCtx.createBuffer(1, 1, audioCtx.sampleRate);
+  const silentSrc = audioCtx.createBufferSource();
+  silentSrc.buffer = silentBuf;
+  silentSrc.connect(audioCtx.destination);
+  silentSrc.start(0);
+}
+
+function ensureResumed() {
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playNote(fret, durationSec) {
+  if (!document.getElementById('soundCheck').checked) return;
+  if (!audioCtx || !masterGain) return;
+  ensureResumed();
+
+  const freq = fretToFreq(parseInt(fret));
+  const ctx = audioCtx;
+  const now = ctx.currentTime;
+  const stopAt = now + Math.min(durationSec * 0.95, 1.8);
+
+  // Per-note gain envelope
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0.001, now);
+  env.gain.linearRampToValueAtTime(0.4, now + 0.008);       // sharp attack
+  env.gain.exponentialRampToValueAtTime(0.18, now + 0.10);  // pick transient decay
+  env.gain.exponentialRampToValueAtTime(0.001, stopAt);     // sustain tail
+
+  // Lowpass filter
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(2400, now);
+  filter.frequency.exponentialRampToValueAtTime(900, now + 0.25);
+  filter.Q.value = 1.0;
+
+  // Waveshaper distortion (reuse pre-built curve)
+  const dist = ctx.createWaveShaper();
+  dist.curve = distCurve;
+  dist.oversample = '2x';
+
+  // Chain: env → filter → dist → masterGain → destination
+  env.connect(filter);
+  filter.connect(dist);
+  dist.connect(masterGain);
+
+  // Main oscillator
+  const osc1 = ctx.createOscillator();
+  osc1.type = 'sawtooth';
+  osc1.frequency.value = freq;
+  osc1.connect(env);
+  osc1.start(now);
+  osc1.stop(stopAt + 0.05);
+
+  // Detuned second oscillator for warmth
+  const osc2 = ctx.createOscillator();
+  osc2.type = 'sawtooth';
+  osc2.frequency.value = freq * 1.003;
+  osc2.connect(env);
+  osc2.start(now);
+  osc2.stop(stopAt + 0.05);
+
+  // Disconnect nodes after they're done to prevent accumulation
+  osc1.onended = () => { env.disconnect(); filter.disconnect(); dist.disconnect(); };
+}
+
+// ── Riff definition ──────────────────────────────────────────────
+// Each note: { label, fret, string, beats, rest }
+// beats = duration in quarter notes; rest = silent gap after (quarter notes)
+// Signature feel: 7/4-ish grouping: 5 + rest + 1 + 1 + 3 notes
+// A string: 7 7 10 7 5 3 2 — exact durations from sheet music
+// rest=0 means no gap; rest>0 is a silent pause BEFORE the note hits
+const RIFF = [
+  { label: 'E', fret: '7',  beats: 1,    rest: 0    }, // quarter note
+  { label: 'E', fret: '7',  beats: 0.5,  rest: 0.5  }, // eighth rest, then eighth note
+  { label: 'G', fret: '10', beats: 0.5,  rest: 0    }, // eighth note
+  { label: 'E', fret: '7',  beats: 0.5,  rest: 0.25 }, // sixteenth rest, then eighth note
+  { label: 'D', fret: '5',  beats: 0.5,  rest: 0.25 }, // sixteenth rest, then eighth note
+  { label: 'C', fret: '3',  beats: 2,    rest: 0    }, // half note
+  { label: 'B', fret: '2',  beats: 2,    rest: 0    }, // half note
+];
+
+const NOTE_TIPS = [
+  'Long note — ring it out!',
+  'Quick pluck',
+  'Slide up!',
+  'Hold steady',
+  'Half step down',
+  'Watch the pause ✋',
+  'Jump to 10th fret',
+  '8th fret',
+  'Let it ring — end of phrase',
+];
+
+let playing = false;
+let currentStep = -1;
+let timeoutId = null;
+let bpm = 60;
+let loop = true;
+
+// ── Build UI ──────────────────────────────────────────────────────
+function buildFretboard() {
+  const fb = document.getElementById('fretboard');
+  fb.innerHTML = '';
+  RIFF.forEach((note, i) => {
+    const block = document.createElement('div');
+    block.className = 'note-block';
+    block.id = `nb-${i}`;
+    block.innerHTML = `
+      <div class="note-circle" id="nc-${i}">
+        <span class="pitch">${note.label}</span>
+        <span class="fret-num">fret ${note.fret}</span>
+      </div>
+      <div class="beat-dot" id="bd-${i}"></div>
+      <div class="dur-bar"><div class="dur-bar-fill" id="df-${i}"></div></div>
+    `;
+    fb.appendChild(block);
+  });
+  buildTab();
+}
+
+function buildTab() {
+  const lines = {
+    e: 'e|', B: 'B|', G: 'G|', D: 'D|', A: 'A|', E: 'E|'
+  };
+  // Simple ASCII tab for the riff on low E string
+  const positions = RIFF.map(n => n.fret.padStart(2, '-'));
+  const tabLine = 'A|--' + positions.join('--') + '--|';
+  const guide   = '    ' + RIFF.map((n, i) => String(i+1).padStart(4,' ')).join('') + '   ';
+
+  document.getElementById('tabDisplay').textContent =
+    `Guitar Tab (A string — 5th string)\n` +
+    `${'─'.repeat(50)}\n` +
+    `e|─────────────────────────────────────────────|\n` +
+    `B|─────────────────────────────────────────────|\n` +
+    `G|─────────────────────────────────────────────|\n` +
+    `D|─────────────────────────────────────────────|\n` +
+    tabLine + `\n` +
+    `E|─────────────────────────────────────────────|\n\n` +
+    `Notes: ` + RIFF.map(n => `${n.label}(${n.fret})`).join(' → ');
+}
+
+// ── Playback ──────────────────────────────────────────────────────
+function qToMs(q) {
+  return (q * 60000) / bpm;
+}
+
+function deactivateAll() {
+  RIFF.forEach((_, i) => {
+    document.getElementById(`nc-${i}`).classList.remove('active');
+    document.getElementById(`bd-${i}`).classList.remove('on');
+    document.getElementById(`nb-${i}`).classList.remove('active-block');
+    const df = document.getElementById(`df-${i}`);
+    df.style.transition = 'none';
+    df.style.transform = 'scaleX(0)';
+  });
+}
+
+function activateStep(i) {
+  deactivateAll();
+  currentStep = i;
+
+  const nc = document.getElementById(`nc-${i}`);
+  const bd = document.getElementById(`bd-${i}`);
+  const nb = document.getElementById(`nb-${i}`);
+  const df = document.getElementById(`df-${i}`);
+
+  nc.classList.add('active');
+  bd.classList.add('on');
+  nb.classList.add('active-block');
+
+  const durMs = qToMs(RIFF[i].beats);
+  nb.style.setProperty('--dur', durMs + 'ms');
+
+  // Play audio
+  playNote(RIFF[i].fret, durMs / 1000);
+
+  // Animate duration bar
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      df.style.transition = `transform ${durMs}ms linear`;
+      df.style.transform = 'scaleX(1)';
+    });
+  });
+}
+
+function scheduleNext(i) {
+  if (!playing) return;
+
+  const note = RIFF[i];
+  const restMs = qToMs(note.rest);
+  const noteMs = qToMs(note.beats);
+
+  // Wait for the rest first, then activate the note
+  setTimeout(() => {
+    if (!playing) return;
+    activateStep(i);
+
+    timeoutId = setTimeout(() => {
+      const next = i + 1;
+      if (next < RIFF.length) {
+        scheduleNext(next);
+      } else {
+        if (document.getElementById('loopCheck').checked) {
+          setTimeout(() => scheduleNext(0), qToMs(0.5));
+        } else {
+          setTimeout(() => {
+            deactivateAll();
+            playing = false;
+            document.getElementById('playBtn').textContent = '▶ Play';
+            document.getElementById('playBtn').classList.remove('playing');
+            currentStep = -1;
+          }, qToMs(2));
+        }
+      }
+    }, noteMs);
+  }, restMs);
+}
+
+function togglePlay() {
+  if (playing) {
+    playing = false;
+    clearTimeout(timeoutId);
+    deactivateAll();
+    document.getElementById('progressBar').style.width = '0%';
+    document.getElementById('playBtn').textContent = '▶ Play';
+    document.getElementById('playBtn').classList.remove('playing');
+    currentStep = -1;
+  } else {
+    initAudio();      // must be inside user gesture for iOS
+    ensureResumed();  // unpause if suspended
+    playing = true;
+    document.getElementById('playBtn').textContent = '■ Stop';
+    document.getElementById('playBtn').classList.add('playing');
+    scheduleNext(0);
+  }
+}
+
+function updateTempo(val) {
+  bpm = parseInt(val);
+  document.getElementById('bpmDisplay').textContent = bpm + ' BPM';
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+buildFretboard();
+</script>
+</body>
+</html>
